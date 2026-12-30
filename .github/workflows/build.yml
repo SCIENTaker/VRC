@@ -1,0 +1,37 @@
+name: build
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test tests/Core.Tests -c Release
+      - run: >
+          dotnet publish src/App -c Release -r win-x64 --self-contained -o publish
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+          -p:EnableCompressionInSingleFile=true -p:DebugType=none
+      - name: 起動と画面の確認
+        shell: pwsh
+        run: |
+          $p = Start-Process publish/FutariNoHome.exe -ArgumentList '--screenshots', "$PWD\shots" -PassThru
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); throw '画面の確認が終わりません' }
+          if ($p.ExitCode -ne 0) { throw "終了コード $($p.ExitCode)" }
+          if ((Get-ChildItem shots/*.png).Count -ne 2) { throw '画像がありません' }
+          $p = Start-Process publish/FutariNoHome.exe -PassThru
+          Start-Sleep 8
+          if ($p.HasExited) { throw "起動直後に終了しました ($($p.ExitCode))" }
+          $p.Kill()
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FutariNoHome
+          path: publish/FutariNoHome.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shots/*.png
